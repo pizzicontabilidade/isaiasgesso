@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Orçamento Profissional - Gesso</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+
+body{
+    font-family: Arial, sans-serif;
+    background:#f2f4f7;
+    margin:0;
+    padding:15px;
+}
+
+.container{
+    background:white;
+    max-width:750px;
+    margin:auto;
+    padding:20px;
+    border-radius:12px;
+    box-shadow:0 4px 15px rgba(0,0,0,0.08);
+}
+
+h1{
+    text-align:center;
+    font-size:20px;
+    margin-bottom:20px;
+}
+
+label{
+    font-weight:bold;
+    font-size:14px;
+    margin-top:10px;
+    display:block;
+}
+
+input, select, textarea{
+    width:100%;
+    padding:12px;
+    margin-top:5px;
+    border-radius:8px;
+    border:1px solid #ccc;
+    font-size:16px;
+    box-sizing:border-box;
+}
+
+textarea{
+    min-height:80px;
+    resize:vertical;
+}
+
+button{
+    width:100%;
+    padding:14px;
+    margin-top:12px;
+    border:none;
+    border-radius:8px;
+    font-size:16px;
+    font-weight:bold;
+    cursor:pointer;
+}
+
+.btn-add{ background:#28a745; color:white; }
+.btn-pdf{ background:#007bff; color:white; }
+.btn-wpp{ background:#25D366; color:white; }
+.btn-remove{ background:#dc3545; color:white; padding:5px 10px; }
+
+table{
+    width:100%;
+    margin-top:15px;
+    border-collapse:collapse;
+    font-size:14px;
+}
+
+th{
+    background:#222;
+    color:white;
+    padding:8px;
+}
+
+td{
+    border-bottom:1px solid #ddd;
+    padding:8px;
+    text-align:center;
+}
+
+.total-box{
+    margin-top:20px;
+    background:#f8f8f8;
+    padding:15px;
+    border-radius:8px;
+}
+
+.total-final{
+    font-size:20px;
+    font-weight:bold;
+}
+
+hr{
+    margin:20px 0;
+}
+
+</style>
+</head>
+<body>
+
+<div class="container">
+
+<h1>Orçamento - Serviços de Gesso</h1>
+
+<label>Nº Orçamento</label>
+<input type="text" id="numero">
+
+<label>Data</label>
+<input type="date" id="data">
+
+<label>Nome do Cliente</label>
+<input type="text" id="cliente">
+
+<label>Celular do Cliente (com DDD)</label>
+<input type="text" id="celular" placeholder="Ex: 24999999999">
+
+<label>CPF</label>
+<input type="text" id="cpf">
+
+<label>Endereço</label>
+<input type="text" id="endereco">
+
+<hr>
+
+<h3>Adicionar Serviço</h3>
+
+<label>Descrição</label>
+<input type="text" id="descricao">
+
+<label>Unidade de Medida</label>
+<select id="unidade">
+<option value="m²">m²</option>
+<option value="m">Metro</option>
+<option value="un">Unidade</option>
+<option value="placa">Placa</option>
+</select>
+
+<label>Quantidade</label>
+<input type="number" id="quantidade">
+
+<label>Valor Unitário</label>
+<input type="number" id="valor">
+
+<button class="btn-add" onclick="adicionarItem()">Adicionar Serviço</button>
+
+<table id="tabela">
+<thead>
+<tr>
+<th>Descrição</th>
+<th>Qtd</th>
+<th>Un</th>
+<th>Unit.</th>
+<th>Total</th>
+<th></th>
+</tr>
+</thead>
+<tbody></tbody>
+</table>
+
+<hr>
+
+<label>Desconto (R$)</label>
+<input type="number" id="descontoReais" value="0" oninput="calcularTotal()">
+
+<label>Desconto (%)</label>
+<input type="number" id="descontoPercentual" value="0" oninput="calcularTotal()">
+
+<label>Observações</label>
+<textarea id="observacoes" placeholder="Digite aqui observações importantes sobre o orçamento..."></textarea>
+
+<div class="total-box">
+<p>Subtotal: <span id="subtotal">R$ 0,00</span></p>
+<p class="total-final">Total Final: <span id="totalFinal">R$ 0,00</span></p>
+</div>
+
+<button class="btn-pdf" onclick="gerarPDF()">Gerar PDF Profissional</button>
+<button class="btn-wpp" onclick="enviarWhats()">Enviar pelo WhatsApp</button>
+
+</div>
+
+<script>
+
+function formatarReal(valor){
+    return valor.toLocaleString("pt-BR",{style:"currency", currency:"BRL"});
+}
+
+function formatarDataBR(dataISO){
+    if(!dataISO) return "";
+    let partes = dataISO.split("-");
+    return partes[2] + "/" + partes[1] + "/" + partes[0];
+}
+
+// Preencher data automaticamente com hoje
+window.onload = function(){
+    let hoje = new Date();
+    let ano = hoje.getFullYear();
+    let mes = String(hoje.getMonth()+1).padStart(2,'0');
+    let dia = String(hoje.getDate()).padStart(2,'0');
+    document.getElementById("data").value = `${ano}-${mes}-${dia}`;
+};
+
+function adicionarItem(){
+
+    let descricao = document.getElementById("descricao").value;
+    let unidade = document.getElementById("unidade").value;
+    let quantidade = parseFloat(document.getElementById("quantidade").value);
+    let valor = parseFloat(document.getElementById("valor").value);
+
+    if(!descricao || !quantidade || !valor){
+        alert("Preencha todos os campos do serviço!");
+        return;
+    }
+
+    let total = quantidade * valor;
+
+    let tabela = document.querySelector("#tabela tbody");
+    let linha = tabela.insertRow();
+
+    linha.insertCell(0).innerText = descricao;
+    linha.insertCell(1).innerText = quantidade;
+    linha.insertCell(2).innerText = unidade;
+    linha.insertCell(3).innerText = formatarReal(valor);
+    linha.insertCell(4).innerText = formatarReal(total);
+
+    let btn = document.createElement("button");
+    btn.innerText="X";
+    btn.className="btn-remove";
+    btn.onclick=function(){
+        linha.remove();
+        calcularTotal();
+    };
+
+    linha.insertCell(5).appendChild(btn);
+
+    document.getElementById("descricao").value="";
+    document.getElementById("quantidade").value="";
+    document.getElementById("valor").value="";
+
+    calcularTotal();
+}
+
+function calcularTotal(){
+
+    let subtotal=0;
+
+    document.querySelectorAll("#tabela tbody tr").forEach(linha=>{
+        let valor = linha.cells[4].innerText.replace("R$","").replace(/\./g,"").replace(",",".");
+        subtotal+=parseFloat(valor);
+    });
+
+    let descontoReais=parseFloat(document.getElementById("descontoReais").value)||0;
+    let descontoPercentual=parseFloat(document.getElementById("descontoPercentual").value)||0;
+
+    let descontoPercentualValor=subtotal*(descontoPercentual/100);
+
+    let totalFinal=subtotal-descontoReais-descontoPercentualValor;
+    if(totalFinal<0) totalFinal=0;
+
+    document.getElementById("subtotal").innerText=formatarReal(subtotal);
+    document.getElementById("totalFinal").innerText=formatarReal(totalFinal);
+}
+
+function gerarPDF(){
+
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+
+    let subtotal = document.getElementById("subtotal").innerText;
+    let totalFinal = document.getElementById("totalFinal").innerText;
+    let descontoReais = document.getElementById("descontoReais").value || 0;
+    let descontoPercentual = document.getElementById("descontoPercentual").value || 0;
+    let observacoes = document.getElementById("observacoes").value;
+
+    doc.setFillColor(30,30,30);
+    doc.rect(0,0,210,30,"F");
+
+    doc.setTextColor(255,255,255);
+    doc.setFontSize(16);
+    doc.text("ORÇAMENTO - SERVIÇOS DE GESSO",105,18,null,null,"center");
+
+    doc.setTextColor(0,0,0);
+    doc.setFontSize(12);
+
+    let y=40;
+
+    doc.text("Nº: "+numero.value,20,y); y+=7;
+    doc.text("Data: "+formatarDataBR(data.value),20,y); y+=7;
+    doc.text("Cliente: "+cliente.value,20,y); y+=7;
+    doc.text("Celular: "+celular.value,20,y); y+=7;
+    doc.text("CPF: "+cpf.value,20,y); y+=7;
+    doc.text("Endereço: "+endereco.value,20,y); y+=10;
+
+    doc.line(20,y,190,y); y+=8;
+
+    document.querySelectorAll("#tabela tbody tr").forEach(linha=>{
+        doc.text(
+            linha.cells[0].innerText+" - "+
+            linha.cells[1].innerText+" "+
+            linha.cells[2].innerText+
+            " x "+linha.cells[3].innerText+
+            " = "+linha.cells[4].innerText,
+        20,y);
+        y+=7;
+    });
+
+    y+=5;
+    doc.line(20,y,190,y); y+=10;
+
+    doc.text("Subtotal: "+subtotal,20,y); y+=7;
+    doc.text("Desconto (R$): "+formatarReal(parseFloat(descontoReais)),20,y); y+=7;
+    doc.text("Desconto (%): "+descontoPercentual+"%",20,y); y+=7;
+    doc.text("TOTAL FINAL: "+totalFinal,20,y); y+=10;
+
+    if(observacoes){
+        doc.text("Observações:",20,y); y+=7;
+        let linhas = doc.splitTextToSize(observacoes,170);
+        doc.text(linhas,20,y);
+    }
+
+    doc.save("Orcamento_"+cliente.value+".pdf");
+}
+
+function enviarWhats(){
+
+    let numeroCliente=document.getElementById("celular").value.replace(/\D/g,'');
+
+    if(!numeroCliente){
+        alert("Digite o número do cliente!");
+        return;
+    }
+
+    let subtotal = document.getElementById("subtotal").innerText;
+    let totalFinal = document.getElementById("totalFinal").innerText;
+    let descontoReais = document.getElementById("descontoReais").value || 0;
+    let descontoPercentual = document.getElementById("descontoPercentual").value || 0;
+    let observacoes = document.getElementById("observacoes").value;
+
+    let texto="📋 *ORÇAMENTO - SERVIÇOS DE GESSO*\n\n";
+
+    texto+="*Nº:* "+numero.value+"\n";
+    texto+="*Data:* "+formatarDataBR(data.value)+"\n";
+    texto+="*Cliente:* "+cliente.value+"\n";
+    texto+="*Celular:* "+celular.value+"\n";
+    texto+="*CPF:* "+cpf.value+"\n";
+    texto+="*Endereço:* "+endereco.value+"\n\n";
+
+    texto+="*SERVIÇOS*\n";
+
+    document.querySelectorAll("#tabela tbody tr").forEach(linha=>{
+        texto+="• "+
+        linha.cells[0].innerText+" - "+
+        linha.cells[1].innerText+" "+
+        linha.cells[2].innerText+
+        " x "+linha.cells[3].innerText+
+        " = "+linha.cells[4].innerText+"\n";
+    });
+
+    texto+="\n*Subtotal:* "+subtotal+"\n";
+    texto+="*Desconto (R$):* "+formatarReal(parseFloat(descontoReais))+"\n";
+    texto+="*Desconto (%):* "+descontoPercentual+"%\n";
+    texto+="💰 *TOTAL FINAL:* "+totalFinal+"\n";
+
+    if(observacoes){
+        texto+="\n📌 *Observações:*\n"+observacoes+"\n";
+    }
+
+    window.open("https://wa.me/55"+numeroCliente+"?text="+encodeURIComponent(texto),"_blank");
+}
+
+</script>
+
+</body>
+</html>
